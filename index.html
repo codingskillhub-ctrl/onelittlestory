@@ -1,1073 +1,360 @@
-<!DOCTYPE html>
-<html lang="hi">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>1 Little Story — कंटेंट मैनेजमेंट ट्रैकर (दिसंबर 2026)</title>
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Poppins & Noto Sans Devanagari for crisp Hindi + English typography -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <!-- Font Awesome Icons -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+/* 1 Little Story — टीम सिंक (Google Sheet के ज़रिए)
+   index.html में </body> से ठीक पहले यह एक लाइन जोड़ें:  <script src="sync.js"></script>  */
 
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"Noto Sans Devanagari"', '"Poppins"', 'sans-serif'],
-            display: ['"Poppins"', '"Noto Sans Devanagari"', 'sans-serif'],
-          },
-          colors: {
-            brand: {
-              indigo: '#4F46E5',
-              purple: '#7C3AED',
-              coral: '#F97316',
-              amber: '#F59E0B',
-              mint: '#10B981',
-              sky: '#0EA5E9',
-            }
-          }
-        }
-      }
-    }
-  </script>
+var APPS_SCRIPT_CODE = `var SHEET_NAME = 'Tracker';
+var DONE = 'डल गया';
+var PENDING = 'बाकी';
+var HEADERS = ['क्र.', 'तारीख', 'वार', 'किसकी ड्यूटी', 'वीडियो का नाम / टाइटल', 'YouTube', 'Meta (FB+IG)', 'स्टेटस', 'YouTube लिंक', 'Meta लिंक', 'नोट्स'];
 
-  <style>
-    body {
-      background: linear-gradient(135deg, #EEF2FF 0%, #FDF4FF 45%, #FFF7ED 100%);
-      min-height: 100vh;
-    }
-    .glass-card {
-      background: rgba(255, 255, 255, 0.88);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.9);
-      box-shadow: 0 10px 30px -5px rgba(79, 70, 229, 0.08);
-    }
-    .story-gradient {
-      background: linear-gradient(120deg, #4338CA 0%, #7C3AED 50%, #EC4899 100%);
-    }
-    .pill-transition {
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-    .pill-transition:active {
-      transform: scale(0.95);
-    }
-    /* Custom scrollbar */
-    ::-webkit-scrollbar {
-      width: 8px;
-      height: 8px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #F1F5F9;
-      border-radius: 10px;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #CBD5E1;
-      border-radius: 10px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #94A3B8;
-    }
-  </style>
-</head>
-<body class="text-slate-800 antialiased pb-12">
+function doGet(e) {
+  return reply_({ status: 'success', rows: readRows_(getSheet_()) });
+}
 
-  <!-- Toast Notification Container (Replaces alert()) -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+    var p = JSON.parse(e.postData.contents);
+    var sheet = getSheet_();
+    if (p.action === 'seed') { writeAll_(sheet, p.rows, false); }
+    if (p.action === 'reset') { writeAll_(sheet, p.rows, true); }
+    if (p.action === 'update') { updateRow_(sheet, p.id, p.fields); }
+    return reply_({ status: 'success', rows: readRows_(sheet) });
+  } catch (err) {
+    return reply_({ status: 'error', message: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
 
-  <!-- Top Creative Header Banner -->
-  <header class="story-gradient text-white shadow-xl relative overflow-hidden">
-    <!-- Decorative floating circles -->
-    <div class="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-white/10 blur-xl pointer-events-none"></div>
-    <div class="absolute -bottom-16 left-1/4 w-64 h-64 rounded-full bg-amber-400/20 blur-2xl pointer-events-none"></div>
+function reply_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
 
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10">
-      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div class="flex items-start sm:items-center gap-4">
-          <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center text-3xl shadow-lg shrink-0">
-            ✨📖
-          </div>
-          <div>
-            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 text-xs font-semibold tracking-wide mb-1.5">
-              <span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
-              AI Kids Videos • YouTube + Meta (Facebook & Instagram)
-            </div>
-            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
-              1 Little Story — कंटेंट मैनेजमेंट ट्रैकर
-            </h1>
-            <p class="text-indigo-100 text-sm sm:text-base mt-1 font-medium">
-              📅 1–30 दिसंबर 2026 &nbsp;|&nbsp; टीम: <span class="text-amber-300 font-bold">योगेश</span>, <span class="text-emerald-300 font-bold">दर्श</span>, <span class="text-pink-200 font-bold">निखिल</span>
-            </p>
-          </div>
-        </div>
+function getSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
+  if (sheet.getLastRow() === 0) { sheet.appendRow(HEADERS); sheet.setFrozenRows(1); }
+  return sheet;
+}
 
-        <!-- Action Buttons -->
-        <div class="flex flex-wrap items-center gap-2.5">
-          <button onclick="openSheetModal()" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm shadow-lg shadow-emerald-900/20 flex items-center gap-2 transition cursor-pointer">
-            <i class="fa-solid fa-table"></i>
-            <span>Google Sheet कनेक्ट करें</span>
-          </button>
-          <button onclick="exportToCSV()" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white font-semibold text-sm flex items-center gap-2 transition cursor-pointer">
-            <i class="fa-solid fa-file-excel"></i>
-            <span>Excel / CSV डाउनलोड</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  </header>
+function s_(x) { return (x === null || x === undefined) ? '' : String(x); }
 
-  <!-- Google Sheets Live Connection & Sync Status Strip -->
-  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-4 relative z-20">
-    <div class="glass-card rounded-2xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 border-l-4 border-emerald-500">
-      <div class="flex items-center gap-3">
-        <div id="sync-status-icon" class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-lg shrink-0">
-          <i class="fa-solid fa-cloud-check"></i>
-        </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="font-bold text-slate-800 text-sm sm:text-base">Google Sheet & ऑटो-सेव सिंक</span>
-            <span id="sync-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
-              लोकल ऑटो-सेव चालू
-            </span>
-          </div>
-          <p id="sync-subtext" class="text-xs text-slate-500 mt-0.5">
-            आपका सारा डेटा सुरक्षित है। अपनी Google Sheet लिंक या Apps Script URL जोड़कर लाइव 2-Way सिंक करें।
-          </p>
-        </div>
-      </div>
+function status_(yt, meta) {
+  var n = (yt === DONE ? 1 : 0) + (meta === DONE ? 1 : 0);
+  return n === 2 ? 'पूरा' : (n === 1 ? 'आधा' : 'पेंडिंग');
+}
 
-      <div class="flex flex-wrap items-center gap-2">
-        <a id="open-sheet-btn" href="https://sheets.new" target="_blank" rel="noopener noreferrer"
-           class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm flex items-center gap-2 transition">
-          <i class="fa-solid fa-arrow-up-right-from-square text-emerald-600"></i>
-          <span id="open-sheet-btn-text">नई Google Sheet खोलें</span>
-        </a>
-        <button id="manual-sync-btn" onclick="syncWithGoogleSheet()"
-                class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer">
-          <i class="fa-solid fa-rotate"></i>
-          <span>अभी सिंक करें</span>
-        </button>
-      </div>
-    </div>
-  </section>
+function toArr_(r) {
+  var yt = r.yt ? DONE : PENDING;
+  var meta = r.meta ? DONE : PENDING;
+  return [r.id, r.dateDisplay, r.day, r.person, s_(r.title), yt, meta, status_(yt, meta), s_(r.ytLink), s_(r.metaLink), s_(r.notes)];
+}
 
-  <!-- Main Content Container -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 space-y-6">
-
-    <!-- 1. TOP KPI SUMMARY CARDS (कुल समरी) -->
-    <section>
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
-          <span class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-sm">📊</span>
-          कुल समरी (लाइव डैशबोर्ड)
-        </h2>
-        <div class="flex items-center gap-2 text-xs text-slate-500 bg-white/80 px-3 py-1.5 rounded-full border border-slate-200/80">
-          <span>सिमुलेटेड/आज की तारीख:</span>
-          <input type="date" id="current-date-picker" value="2026-12-02" min="2026-12-01" max="2026-12-30"
-                 onchange="updateDashboard()"
-                 class="font-bold text-indigo-700 bg-transparent focus:outline-none cursor-pointer" />
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-        <!-- Total Target -->
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
-          <div class="text-xs font-semibold text-slate-500">कुल टारगेट वीडियो</div>
-          <div id="kpi-target" class="text-3xl font-extrabold text-slate-800 mt-1 font-display">30</div>
-          <div class="text-xs text-indigo-600 font-medium mt-1">1–30 दिसंबर 2026</div>
-          <div class="absolute right-3 bottom-3 text-2xl opacity-15">🎯</div>
-        </div>
-
-        <!-- Videos Completed -->
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden border-b-4 border-emerald-500">
-          <div class="text-xs font-semibold text-slate-500">वीडियो डले (पूरे)</div>
-          <div id="kpi-completed" class="text-3xl font-extrabold text-emerald-600 mt-1 font-display">0</div>
-          <div id="kpi-half" class="text-xs text-amber-600 font-semibold mt-1">आधे डले: 0</div>
-          <div class="absolute right-3 bottom-3 text-2xl opacity-15">✅</div>
-        </div>
-
-        <!-- Remaining Videos -->
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden border-b-4 border-rose-400">
-          <div class="text-xs font-semibold text-slate-500">बाकी वीडियो</div>
-          <div id="kpi-remaining" class="text-3xl font-extrabold text-rose-600 mt-1 font-display">30</div>
-          <div class="text-xs text-slate-500 font-medium mt-1">पेंडिंग टारगेट</div>
-          <div class="absolute right-3 bottom-3 text-2xl opacity-15">⏳</div>
-        </div>
-
-        <!-- % Work Done -->
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden border-b-4 border-indigo-500">
-          <div class="text-xs font-semibold text-slate-500">% काम पूरा</div>
-          <div id="kpi-percent" class="text-3xl font-extrabold text-indigo-600 mt-1 font-display">0%</div>
-          <div class="w-full bg-slate-200 h-2 rounded-full mt-2 overflow-hidden">
-            <div id="kpi-progress-bar" class="bg-gradient-to-r from-indigo-500 to-purple-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
-          </div>
-        </div>
-
-        <!-- Today's Duty -->
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden bg-gradient-to-br from-indigo-50 to-purple-50 border border-indigo-200">
-          <div class="text-xs font-semibold text-indigo-700">आज की ड्यूटी किसकी</div>
-          <div id="kpi-today-duty" class="text-2xl font-extrabold text-indigo-900 mt-1">दर्श</div>
-          <div id="kpi-today-date-label" class="text-xs text-indigo-600 font-medium mt-1">2 दिसंबर • बुधवार</div>
-          <div class="absolute right-3 bottom-3 text-2xl opacity-20">🦸‍♂️</div>
-        </div>
-
-        <!-- Schedule Status -->
-        <div class="glass-card rounded-2xl p-4 relative overflow-hidden">
-          <div class="text-xs font-semibold text-slate-500">टारगेट के हिसाब से</div>
-          <div class="mt-1.5">
-            <span id="kpi-track-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-extrabold bg-rose-100 text-rose-700">
-              ⚠️ पीछे
-            </span>
-          </div>
-          <div id="kpi-expected-text" class="text-xs text-slate-500 font-medium mt-2">कल तक होने थे: 1</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 2. TEAM LEADERBOARD & PLATFORM PROGRESS -->
-    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <!-- Team Breakdown (किसने कितनी वीडियो डाली) -->
-      <div class="lg:col-span-2 glass-card rounded-2xl p-5">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-base sm:text-lg font-extrabold text-slate-800 flex items-center gap-2">
-            <span class="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center text-sm">🏆</span>
-            किसने कितनी वीडियो डाली (टीम परफॉर्मेंस)
-          </h3>
-          <span class="text-xs font-semibold text-slate-500">ऑटो-अपडेटेड</span>
-        </div>
-
-        <div id="team-cards-container" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <!-- Populated dynamically by JS -->
-        </div>
-      </div>
-
-      <!-- Platform Progress (प्लेटफॉर्म के हिसाब से) -->
-      <div class="glass-card rounded-2xl p-5 flex flex-col justify-between">
-        <div>
-          <h3 class="text-base sm:text-lg font-extrabold text-slate-800 flex items-center gap-2 mb-4">
-            <span class="w-8 h-8 rounded-lg bg-pink-100 text-pink-600 flex items-center justify-center text-sm">📱</span>
-            प्लेटफॉर्म के हिसाब से
-          </h3>
-
-          <!-- YouTube Progress -->
-          <div class="p-3.5 rounded-xl bg-red-50/80 border border-red-100 mb-3.5">
-            <div class="flex items-center justify-between mb-1.5">
-              <div class="flex items-center gap-2 font-bold text-slate-800 text-sm">
-                <i class="fa-brands fa-youtube text-red-600 text-lg"></i>
-                <span>YouTube</span>
-              </div>
-              <span id="yt-count-label" class="text-xs font-extrabold text-red-700 bg-red-100 px-2.5 py-0.5 rounded-full">0 / 30 (0%)</span>
-            </div>
-            <div class="w-full bg-red-200/70 h-2.5 rounded-full overflow-hidden">
-              <div id="yt-progress-bar" class="bg-red-600 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
-            </div>
-            <div class="flex justify-between text-[11px] text-slate-500 mt-1.5 font-medium">
-              <span id="yt-done-sub">डले: 0</span>
-              <span id="yt-rem-sub">बाकी: 30</span>
-            </div>
-          </div>
-
-          <!-- Meta (FB + IG) Progress -->
-          <div class="p-3.5 rounded-xl bg-blue-50/80 border border-blue-100">
-            <div class="flex items-center justify-between mb-1.5">
-              <div class="flex items-center gap-2 font-bold text-slate-800 text-sm">
-                <i class="fa-brands fa-meta text-blue-600 text-lg"></i>
-                <span>Meta (FB + IG)</span>
-              </div>
-              <span id="meta-count-label" class="text-xs font-extrabold text-blue-700 bg-blue-100 px-2.5 py-0.5 rounded-full">0 / 30 (0%)</span>
-            </div>
-            <div class="w-full bg-blue-200/70 h-2.5 rounded-full overflow-hidden">
-              <div id="meta-progress-bar" class="bg-gradient-to-r from-blue-600 to-pink-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
-            </div>
-            <div class="flex justify-between text-[11px] text-slate-500 mt-1.5 font-medium">
-              <span id="meta-done-sub">डले: 0</span>
-              <span id="meta-rem-sub">बाकी: 30</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Quick Legend -->
-        <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 font-medium">
-          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> पूरा = दोनों</span>
-          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> आधा = एक</span>
-          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span> पेंडिंग = 0</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. INTERACTIVE 30-DAY CONTENT SCHEDULE TABLE -->
-    <section class="glass-card rounded-2xl overflow-hidden">
-      <!-- Table Header & Filters -->
-      <div class="p-5 border-b border-slate-200/80 bg-white/60">
-        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <h2 class="text-lg sm:text-xl font-extrabold text-slate-800 flex items-center gap-2">
-              <span>📅 30 दिन का कंटेंट शेड्यूल (1–30 दिसंबर 2026)</span>
-            </h2>
-            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-              YouTube और Meta के बटन पर क्लिक करके स्टेटस बदलें — डैशबोर्ड और Google Sheet अपने आप अपडेट होंगे!
-            </p>
-          </div>
-
-          <!-- Filter Controls -->
-          <div class="flex flex-wrap items-center gap-2.5">
-            <!-- Search Input -->
-            <div class="relative flex-1 sm:flex-initial">
-              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-              <input type="text" id="filter-search" oninput="renderTable()" placeholder="वीडियो नाम या नोट्स खोजें..."
-                     class="pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full sm:w-48" />
-            </div>
-
-            <!-- Person Filter -->
-            <select id="filter-person" onchange="renderTable()"
-                    class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
-              <option value="ALL">👤 सभी सदस्य</option>
-              <option value="योगेश">योगेश</option>
-              <option value="दर्श">दर्श</option>
-              <option value="निखिल">निखिल</option>
-            </select>
-
-            <!-- Status Filter -->
-            <select id="filter-status" onchange="renderTable()"
-                    class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
-              <option value="ALL">📌 सभी स्टेटस</option>
-              <option value="पूरा">✅ पूरा</option>
-              <option value="आधा">🌓 आधा</option>
-              <option value="पेंडिंग">⏳ पेंडिंग</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      <!-- Responsive Table Wrapper -->
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse min-w-[1050px]">
-          <thead>
-            <tr class="bg-slate-800 text-white text-xs uppercase tracking-wider">
-              <th class="py-3.5 px-3 text-center w-12">क्र.</th>
-              <th class="py-3.5 px-3 w-36">तारीख</th>
-              <th class="py-3.5 px-3 w-28">वार</th>
-              <th class="py-3.5 px-3 w-32">किसकी ड्यूटी</th>
-              <th class="py-3.5 px-3 min-w-[210px]">वीडियो का नाम / टाइटल</th>
-              <th class="py-3.5 px-3 text-center w-32">YouTube</th>
-              <th class="py-3.5 px-3 text-center w-36">Meta (FB+IG)</th>
-              <th class="py-3.5 px-3 text-center w-28">स्टेटस</th>
-              <th class="py-3.5 px-3 w-44">YouTube लिंक</th>
-              <th class="py-3.5 px-3 w-44">Meta लिंक</th>
-              <th class="py-3.5 px-3 w-44">नोट्स</th>
-            </tr>
-          </thead>
-          <tbody id="schedule-table-body" class="divide-y divide-slate-200/80 text-sm">
-            <!-- Populated dynamically via JS -->
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- GOOGLE SHEETS CONNECTION & APPS SCRIPT MODAL -->
-  <div id="sheet-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
-    <div class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-100 overflow-hidden my-8">
-      <!-- Modal Header -->
-      <div class="story-gradient px-6 py-5 text-white flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl">
-            <i class="fa-solid fa-table"></i>
-          </div>
-          <div>
-            <h3 class="text-lg font-extrabold">Google Sheet कनेक्ट & 2-Way लाइव सिंक</h3>
-            <p class="text-xs text-indigo-100">अपनी Google Sheet जोड़ें ताकि हर बदलाव सीधा शीट में सेव हो</p>
-          </div>
-        </div>
-        <button onclick="closeSheetModal()" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white transition cursor-pointer">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-
-      <!-- Modal Body -->
-      <div class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
-        <!-- Step 1: Google Sheet Direct URL -->
-        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-          <label class="block text-sm font-bold text-slate-800">
-            1. अपनी Google Sheet का लिंक (URL) पेस्ट करें:
-          </label>
-          <p class="text-xs text-slate-500">
-            अगर आपकी शीट पहले से बनी है तो उसका लिंक डालें, या नीचे बटन से नई शीट बनाएं।
-          </p>
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input type="url" id="input-sheet-url" placeholder="https://docs.google.com/spreadsheets/d/..."
-                   class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-            <a href="https://sheets.new" target="_blank" rel="noopener noreferrer"
-               class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shrink-0">
-              <i class="fa-solid fa-plus"></i> नई Sheet बनाएं
-            </a>
-          </div>
-        </div>
-
-        <!-- Step 2: Live Apps Script Web App URL -->
-        <div class="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200/80 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <label class="block text-sm font-bold text-indigo-950">
-              2. लाइव 2-Way सिंक के लिए Apps Script Web App URL (वैकल्पिक):
-            </label>
-            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-200 text-indigo-800">ऑटो सिंक</span>
-          </div>
-          <p class="text-xs text-slate-600">
-            इसे जोड़ने पर जब भी आप वेबसाइट पर "डल गया" क्लिक करेंगे, आपकी Google Sheet में अपने आप अपडेट हो जाएगा!
-          </p>
-          <input type="url" id="input-webapp-url" placeholder="https://script.google.com/macros/s/...../exec"
-                 class="w-full px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-
-          <!-- Collapsible Apps Script Code Helper -->
-          <details class="mt-2 bg-white rounded-xl border border-indigo-100 p-3">
-            <summary class="text-xs font-bold text-indigo-700 cursor-pointer select-none flex items-center justify-between">
-              <span>⚡ 30 सेकंड में Google Sheet कनेक्ट करने का कोड देखें (Apps Script)</span>
-              <i class="fa-solid fa-chevron-down"></i>
-            </summary>
-            <div class="mt-3 space-y-2 text-xs text-slate-600">
-              <ol class="list-decimal list-inside space-y-1">
-                <li>अपनी Google Sheet खोलें → ऊपर मेनू में <b>Extensions &gt; Apps Script</b> पर क्लिक करें।</li>
-                <li>पुराना कोड हटाकर नीचे दिया गया कोड पेस्ट करें और <b>Save</b> करें।</li>
-                <li><b>Deploy &gt; New deployment &gt; Web app</b> चुनें (Who has access: <b>Anyone</b>) और Deploy करें।</li>
-                <li>मिली हुई <b>Web app URL</b> को ऊपर बॉक्स में पेस्ट करके सेव करें!</li>
-              </ol>
-              <div class="relative mt-2">
-                <pre id="apps-script-code" class="bg-slate-900 text-emerald-300 p-3 rounded-xl text-[11px] overflow-x-auto font-mono leading-relaxed">function doPost(e) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-  var payload = JSON.parse(e.postData.contents);
-  var rows = payload.rows;
-  sheet.clear();
-  sheet.appendRow(["क्र.", "तारीख", "वार", "किसकी ड्यूटी", "वीडियो का नाम / टाइटल", "YouTube", "Meta (FB+IG)", "स्टेटस", "YouTube लिंक", "Meta लिंक", "नोट्स"]);
-  rows.forEach(function(r) {
-    var status = (r.yt && r.meta) ? "पूरा" : ((r.yt || r.meta) ? "आधा" : "पेंडिंग");
-    sheet.appendRow([r.id, r.dateDisplay, r.day, r.person, r.title, r.yt ? "डल गया" : "बाकी", r.meta ? "डल गया" : "बाकी", status, r.ytLink, r.metaLink, r.notes]);
+function readRows_(sheet) {
+  var last = sheet.getLastRow();
+  if (last < 2) { return []; }
+  var values = sheet.getRange(2, 1, last - 1, HEADERS.length).getValues();
+  var rows = [];
+  values.forEach(function (v) {
+    if (!Number(v[0])) { return; }
+    rows.push({ id: Number(v[0]), person: s_(v[3]), title: s_(v[4]), yt: v[5] === DONE, meta: v[6] === DONE, ytLink: s_(v[8]), metaLink: s_(v[9]), notes: s_(v[10]) });
   });
-  return ContentService.createTextOutput(JSON.stringify({status: "success"})).setMimeType(ContentService.MimeType.JSON);
-}</pre>
-                <button onclick="copyAppsScript()" class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-semibold cursor-pointer">
-                  <i class="fa-regular fa-copy"></i> कोड कॉपी करें
-                </button>
-              </div>
-            </div>
-          </details>
-        </div>
+  return rows;
+}
 
-        <!-- Modal Footer Actions -->
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <button onclick="resetAllDataConfirm()" class="px-3.5 py-2 rounded-xl text-rose-600 hover:bg-rose-50 font-semibold text-xs transition cursor-pointer">
-            <i class="fa-solid fa-rotate-left"></i> डिफ़ॉल्ट डेटा रीसेट करें
-          </button>
-          <div class="flex items-center gap-2">
-            <button onclick="closeSheetModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm cursor-pointer">
-              रद्द करें
-            </button>
-            <button onclick="saveSheetSettings()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-600/25 cursor-pointer">
-              सेटिंग्स सेव & कनेक्ट करें
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+function writeAll_(sheet, rows, force) {
+  if (!force && sheet.getLastRow() > 1) { return; }
+  sheet.clear();
+  sheet.appendRow(HEADERS);
+  sheet.setFrozenRows(1);
+  if (rows && rows.length) {
+    sheet.getRange(2, 1, rows.length, HEADERS.length).setValues(rows.map(toArr_));
+  }
+}
 
-  <script>
-    // ==========================================
-    // 1. INITIAL DATA & STATE MANAGEMENT
-    // ==========================================
-    const STORAGE_KEY = 'one_little_story_tracker_dec_2026_v1';
-    const SETTINGS_KEY = 'one_little_story_sheet_settings_v1';
-
-    const TEAM_MEMBERS = [
-      { name: 'योगेश', color: 'indigo', emoji: '🦁', bg: 'bg-indigo-50', border: 'border-indigo-200', text: 'text-indigo-700', bar: 'bg-indigo-600' },
-      { name: 'दर्श', color: 'emerald', emoji: '🦊', bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', bar: 'bg-emerald-600' },
-      { name: 'निखिल', color: 'amber', emoji: '🐼', bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', bar: 'bg-amber-500' }
-    ];
-
-    const HINDI_DAYS = ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'];
-
-    // Generate exact 30 days (1 Dec 2026 to 30 Dec 2026) matching the Excel rotation: योगेश -> दर्श -> निखिल
-    function createDefaultSchedule() {
-      const rotation = ['योगेश', 'दर्श', 'निखिल'];
-      const rows = [];
-      for (let i = 1; i <= 30; i++) {
-        const dateObj = new Date(2026, 11, i); // Month 11 = December
-        const isoDate = `2026-12-${String(i).padStart(2, '0')}`;
-        const dayName = HINDI_DAYS[dateObj.getDay()];
-        rows.push({
-          id: i,
-          isoDate: isoDate,
-          dateDisplay: `${i} दिसंबर 2026`,
-          day: dayName,
-          person: rotation[(i - 1) % 3],
-          title: '',
-          yt: false,
-          meta: false,
-          ytLink: '',
-          metaLink: '',
-          notes: ''
-        });
-      }
-      return rows;
+function updateRow_(sheet, id, f) {
+  var last = sheet.getLastRow();
+  if (last < 2 || !f) { return; }
+  var ids = sheet.getRange(2, 1, last - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (Number(ids[i][0]) === Number(id)) {
+      var range = sheet.getRange(i + 2, 1, 1, HEADERS.length);
+      var cur = range.getValues()[0];
+      if ('person' in f) { cur[3] = f.person; }
+      if ('title' in f) { cur[4] = f.title; }
+      if ('yt' in f) { cur[5] = f.yt ? DONE : PENDING; }
+      if ('meta' in f) { cur[6] = f.meta ? DONE : PENDING; }
+      if ('ytLink' in f) { cur[8] = f.ytLink; }
+      if ('metaLink' in f) { cur[9] = f.metaLink; }
+      if ('notes' in f) { cur[10] = f.notes; }
+      cur[7] = status_(cur[5], cur[6]);
+      range.setValues([cur]);
+      return;
     }
+  }
+}`;
 
-    let scheduleData = [];
-    let sheetSettings = {
-      sheetUrl: '',
-      webAppUrl: ''
-    };
+var writeChain = Promise.resolve(), pendingWrites = 0, writeSeq = 0;
+var fetchInFlight = false, pollTimer = null, joinedViaLink = false;
 
-    function loadState() {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        scheduleData = saved ? JSON.parse(saved) : createDefaultSchedule();
-        const savedSettings = localStorage.getItem(SETTINGS_KEY);
-        if (savedSettings) {
-          sheetSettings = JSON.parse(savedSettings);
-        }
-      } catch (e) {
-        console.error('Failed to load state:', e);
-        scheduleData = createDefaultSchedule();
-      }
-    }
+function hasCloud() { return !!sheetSettings.webAppUrl; }
 
-    function saveState(triggerCloudSync = true) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(scheduleData));
-        updateSyncUI('saved');
-        if (triggerCloudSync && sheetSettings.webAppUrl) {
-          pushToGoogleAppsScript();
-        }
-      } catch (e) {
-        console.error('Failed to save state:', e);
-      }
-    }
-
-    // ==========================================
-    // 2. TOAST NOTIFICATIONS (No alert())
-    // ==========================================
-    function showToast(message, type = 'success') {
-      const container = document.getElementById('toast-container');
-      const toast = document.createElement('div');
-      const colors = {
-        success: 'bg-emerald-600 text-white',
-        info: 'bg-indigo-600 text-white',
-        warning: 'bg-amber-500 text-white',
-        error: 'bg-rose-600 text-white'
-      };
-      const icons = {
-        success: 'fa-circle-check',
-        info: 'fa-circle-info',
-        warning: 'fa-triangle-exclamation',
-        error: 'fa-circle-xmark'
-      };
-
-      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl text-sm font-semibold transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
-      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
-      container.appendChild(toast);
-
-      requestAnimationFrame(() => {
-        toast.classList.remove('translate-y-2', 'opacity-0');
-      });
-
-      setTimeout(() => {
-        toast.classList.add('translate-y-2', 'opacity-0');
-        setTimeout(() => toast.remove(), 300);
-      }, 3200);
-    }
-
-    // ==========================================
-    // 3. DASHBOARD & METRICS CALCULATION
-    // ==========================================
-    function getRowStatus(row) {
-      if (row.yt && row.meta) return 'पूरा';
-      if (row.yt || row.meta) return 'आधा';
-      return 'पेंडिंग';
-    }
-
-    function updateDashboard() {
-      const currentDateVal = document.getElementById('current-date-picker').value || '2026-12-02';
-      const totalTarget = scheduleData.length;
-
-      let completedCount = 0;
-      let halfCount = 0;
-      let ytDoneCount = 0;
-      let metaDoneCount = 0;
-
-      scheduleData.forEach(row => {
-        if (row.yt) ytDoneCount++;
-        if (row.meta) metaDoneCount++;
-        if (row.yt && row.meta) completedCount++;
-        else if (row.yt || row.meta) halfCount++;
-      });
-
-      const remainingCount = totalTarget - completedCount;
-      const percentDone = Math.round((completedCount / totalTarget) * 100);
-
-      // Update Top KPIs
-      document.getElementById('kpi-target').textContent = totalTarget;
-      document.getElementById('kpi-completed').textContent = completedCount;
-      document.getElementById('kpi-half').textContent = `आधे डले: ${halfCount}`;
-      document.getElementById('kpi-remaining').textContent = remainingCount;
-      document.getElementById('kpi-percent').textContent = `${percentDone}%`;
-      document.getElementById('kpi-progress-bar').style.width = `${percentDone}%`;
-
-      // Today's duty lookup
-      const todayRow = scheduleData.find(r => r.isoDate === currentDateVal);
-      if (todayRow) {
-        document.getElementById('kpi-today-duty').textContent = todayRow.person;
-        document.getElementById('kpi-today-date-label').textContent = `${todayRow.id} दिसंबर • ${todayRow.day}`;
-      } else {
-        document.getElementById('kpi-today-duty').textContent = 'कोई नहीं';
-        document.getElementById('kpi-today-date-label').textContent = 'शेड्यूल से बाहर';
-      }
-
-      // Expected by yesterday (कल तक कितने होने थे)
-      const dayNum = parseInt(currentDateVal.split('-')[2], 10) || 1;
-      const expectedByYesterday = Math.max(0, dayNum - 1);
-      document.getElementById('kpi-expected-text').textContent = `कल तक होने थे: ${expectedByYesterday}`;
-
-      const trackBadge = document.getElementById('kpi-track-badge');
-      if (completedCount >= expectedByYesterday) {
-        trackBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-extrabold bg-emerald-100 text-emerald-700';
-        trackBadge.innerHTML = '🚀 ऑन ट्रैक';
-      } else {
-        trackBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-extrabold bg-rose-100 text-rose-700';
-        trackBadge.innerHTML = `⚠️ ${expectedByYesterday - completedCount} वीडियो पीछे`;
-      }
-
-      // Platform Progress Bars
-      const ytPct = Math.round((ytDoneCount / totalTarget) * 100);
-      const metaPct = Math.round((metaDoneCount / totalTarget) * 100);
-
-      document.getElementById('yt-count-label').textContent = `${ytDoneCount} / ${totalTarget} (${ytPct}%)`;
-      document.getElementById('yt-progress-bar').style.width = `${ytPct}%`;
-      document.getElementById('yt-done-sub').textContent = `डले: ${ytDoneCount}`;
-      document.getElementById('yt-rem-sub').textContent = `बाकी: ${totalTarget - ytDoneCount}`;
-
-      document.getElementById('meta-count-label').textContent = `${metaDoneCount} / ${totalTarget} (${metaPct}%)`;
-      document.getElementById('meta-progress-bar').style.width = `${metaPct}%`;
-      document.getElementById('meta-done-sub').textContent = `डले: ${metaDoneCount}`;
-      document.getElementById('meta-rem-sub').textContent = `बाकी: ${totalTarget - metaDoneCount}`;
-
-      // Team Breakdown Cards
-      const teamContainer = document.getElementById('team-cards-container');
-      teamContainer.innerHTML = TEAM_MEMBERS.map(member => {
-        const assignedRows = scheduleData.filter(r => r.person === member.name);
-        const assignedTotal = assignedRows.length;
-        const doneFull = assignedRows.filter(r => r.yt && r.meta).length;
-        const doneHalf = assignedRows.filter(r => (r.yt || r.meta) && !(r.yt && r.meta)).length;
-        const pending = assignedTotal - doneFull - doneHalf;
-        const pct = assignedTotal > 0 ? Math.round((doneFull / assignedTotal) * 100) : 0;
-
-        return `
-          <div class="rounded-2xl p-4 border ${member.border} ${member.bg} flex flex-col justify-between transition hover:shadow-md">
-            <div>
-              <div class="flex items-center justify-between mb-2">
-                <div class="flex items-center gap-2">
-                  <span class="text-2xl">${member.emoji}</span>
-                  <span class="font-extrabold text-base text-slate-800">${member.name}</span>
-                </div>
-                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-white ${member.text} shadow-xs">
-                  ${pct}% पूरा
-                </span>
-              </div>
-
-              <div class="w-full bg-white/80 h-2 rounded-full overflow-hidden mb-3">
-                <div class="${member.bar} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-2 gap-1.5 text-xs bg-white/80 rounded-xl p-2.5 border border-white">
-              <div class="text-slate-500">असाइन्ड दिन: <b class="text-slate-800">${assignedTotal}</b></div>
-              <div class="text-emerald-700">पूरी डली: <b>${doneFull}</b></div>
-              <div class="text-amber-600">आधी डली: <b>${doneHalf}</b></div>
-              <div class="text-rose-600">पेंडिंग: <b>${pending}</b></div>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      renderTable();
-    }
-
-    // ==========================================
-    // 4. INTERACTIVE 30-DAY TABLE RENDERING
-    // ==========================================
-    function renderTable() {
-      const tbody = document.getElementById('schedule-table-body');
-      const searchQuery = document.getElementById('filter-search').value.trim().toLowerCase();
-      const personFilter = document.getElementById('filter-person').value;
-      const statusFilter = document.getElementById('filter-status').value;
-      const currentDateVal = document.getElementById('current-date-picker').value || '2026-12-02';
-
-      const filteredRows = scheduleData.filter(row => {
-        const status = getRowStatus(row);
-        if (personFilter !== 'ALL' && row.person !== personFilter) return false;
-        if (statusFilter !== 'ALL' && status !== statusFilter) return false;
-        if (searchQuery) {
-          const hay = `${row.title} ${row.notes} ${row.dateDisplay} ${row.person}`.toLowerCase();
-          if (!hay.includes(searchQuery)) return false;
-        }
-        return true;
-      });
-
-      if (filteredRows.length === 0) {
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="11" class="py-10 text-center text-slate-400 font-medium">
-              कोई रिकॉर्ड नहीं मिला। कृपया फ़िल्टर बदलकर देखें।
-            </td>
-          </tr>
-        `;
-        return;
-      }
-
-      tbody.innerHTML = filteredRows.map(row => {
-        const status = getRowStatus(row);
-        const isToday = row.isoDate === currentDateVal;
-        const isOverdue = row.isoDate < currentDateVal && status !== 'पूरा';
-
-        let rowBgClass = 'bg-white hover:bg-slate-50/90';
-        if (status === 'पूरा') {
-          rowBgClass = 'bg-emerald-50/40 hover:bg-emerald-50/70';
-        } else if (isToday) {
-          rowBgClass = 'bg-indigo-50/80 hover:bg-indigo-50 ring-1 ring-inset ring-indigo-300';
-        } else if (isOverdue) {
-          rowBgClass = 'bg-rose-50/40 hover:bg-rose-50/70';
-        }
-
-        // Status Badge Styling
-        let statusBadge = '';
-        if (status === 'पूरा') {
-          statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-700 border border-emerald-200">✅ पूरा</span>`;
-        } else if (status === 'आधा') {
-          statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-700 border border-amber-200">🌓 आधा</span>`;
-        } else {
-          statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-slate-100 text-slate-600 border border-slate-200">⏳ पेंडिंग</span>`;
-        }
-
-        // Person Pill Colors
-        const personColors = {
-          'योगेश': 'bg-indigo-100 text-indigo-800 border-indigo-200',
-          'दर्श': 'bg-emerald-100 text-emerald-800 border-emerald-200',
-          'निखिल': 'bg-amber-100 text-amber-800 border-amber-200'
-        };
-
-        return `
-          <tr class="${rowBgClass} transition-colors">
-            <!-- Cr No -->
-            <td class="py-3 px-3 text-center font-bold text-slate-500 font-display">${row.id}</td>
-
-            <!-- Date -->
-            <td class="py-3 px-3 font-bold text-slate-800 whitespace-nowrap">
-              <div class="flex items-center gap-1.5">
-                <span>${row.dateDisplay}</span>
-                ${isToday ? '<span class="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-indigo-600 text-white">आज</span>' : ''}
-              </div>
-            </td>
-
-            <!-- Weekday -->
-            <td class="py-3 px-3 text-slate-600 font-medium whitespace-nowrap">${row.day}</td>
-
-            <!-- Duty Person Selector -->
-            <td class="py-3 px-3">
-              <select onchange="updateRowField(${row.id}, 'person', this.value)"
-                      class="px-2.5 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none ${personColors[row.person] || 'bg-slate-100'}">
-                <option value="योगेश" ${row.person === 'योगेश' ? 'selected' : ''}>🦁 योगेश</option>
-                <option value="दर्श" ${row.person === 'दर्श' ? 'selected' : ''}>🦊 दर्श</option>
-                <option value="निखिल" ${row.person === 'निखिल' ? 'selected' : ''}>🐼 निखिल</option>
-              </select>
-            </td>
-
-            <!-- Video Title -->
-            <td class="py-3 px-3">
-              <input type="text" value="${escapeHtml(row.title)}"
-                     onchange="updateRowField(${row.id}, 'title', this.value)"
-                     placeholder="कहानी का नाम लिखें..."
-                     class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200/90 bg-white/90 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500" />
-            </td>
-
-            <!-- YouTube Toggle Button -->
-            <td class="py-3 px-3 text-center">
-              <button onclick="togglePlatform(${row.id}, 'yt')"
-                      class="pill-transition w-24 py-1.5 px-2.5 rounded-xl text-xs font-extrabold border cursor-pointer flex items-center justify-center gap-1.5 mx-auto ${
-                        row.yt
-                          ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm shadow-emerald-500/20'
-                          : 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100'
-                      }">
-                <i class="fa-solid ${row.yt ? 'fa-check' : 'fa-clock'}"></i>
-                <span>${row.yt ? 'डल गया' : 'बाकी'}</span>
-              </button>
-            </td>
-
-            <!-- Meta (FB+IG) Toggle Button -->
-            <td class="py-3 px-3 text-center">
-              <button onclick="togglePlatform(${row.id}, 'meta')"
-                      class="pill-transition w-24 py-1.5 px-2.5 rounded-xl text-xs font-extrabold border cursor-pointer flex items-center justify-center gap-1.5 mx-auto ${
-                        row.meta
-                          ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm shadow-emerald-500/20'
-                          : 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100'
-                      }">
-                <i class="fa-solid ${row.meta ? 'fa-check' : 'fa-clock'}"></i>
-                <span>${row.meta ? 'डल गया' : 'बाकी'}</span>
-              </button>
-            </td>
-
-            <!-- Auto Status -->
-            <td class="py-3 px-3 text-center whitespace-nowrap">
-              ${statusBadge}
-            </td>
-
-            <!-- YouTube Link -->
-            <td class="py-3 px-3">
-              <div class="flex items-center gap-1">
-                <input type="url" value="${escapeHtml(row.ytLink)}"
-                       onchange="updateRowField(${row.id}, 'ytLink', this.value)"
-                       placeholder="https://youtu.be/..."
-                       class="w-full px-2 py-1.5 rounded-lg border border-slate-200/90 bg-white/90 text-xs text-slate-700 focus:outline-none focus:border-red-400" />
-                ${row.ytLink ? `<a href="${escapeHtml(row.ytLink)}" target="_blank" rel="noopener noreferrer" class="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100" title="लिंक खोलें"><i class="fa-solid fa-arrow-up-right-from-square text-xs"></i></a>` : ''}
-              </div>
-            </td>
-
-            <!-- Meta Link -->
-            <td class="py-3 px-3">
-              <div class="flex items-center gap-1">
-                <input type="url" value="${escapeHtml(row.metaLink)}"
-                       onchange="updateRowField(${row.id}, 'metaLink', this.value)"
-                       placeholder="FB / Insta लिंक..."
-                       class="w-full px-2 py-1.5 rounded-lg border border-slate-200/90 bg-white/90 text-xs text-slate-700 focus:outline-none focus:border-blue-400" />
-                ${row.metaLink ? `<a href="${escapeHtml(row.metaLink)}" target="_blank" rel="noopener noreferrer" class="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100" title="लिंक खोलें"><i class="fa-solid fa-arrow-up-right-from-square text-xs"></i></a>` : ''}
-              </div>
-            </td>
-
-            <!-- Notes -->
-            <td class="py-3 px-3">
-              <input type="text" value="${escapeHtml(row.notes)}"
-                     onchange="updateRowField(${row.id}, 'notes', this.value)"
-                     placeholder="नोट्स..."
-                     class="w-full px-2 py-1.5 rounded-lg border border-slate-200/90 bg-white/90 text-xs text-slate-700 focus:outline-none focus:border-indigo-400" />
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    function escapeHtml(str) {
-      if (!str) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    // ==========================================
-    // 5. ROW INTERACTIONS
-    // ==========================================
-    function togglePlatform(id, platform) {
-      const row = scheduleData.find(r => r.id === id);
-      if (!row) return;
-      row[platform] = !row[platform];
-      saveState(true);
-      updateDashboard();
-
-      const label = platform === 'yt' ? 'YouTube' : 'Meta (FB+IG)';
-      const stateText = row[platform] ? 'डल गया ✅' : 'बाकी ⏳';
-      showToast(`${row.id} दिसंबर (${row.person}): ${label} → ${stateText}`, row[platform] ? 'success' : 'info');
-    }
-
-    function updateRowField(id, field, value) {
-      const row = scheduleData.find(r => r.id === id);
-      if (!row) return;
-      row[field] = value;
-      saveState(true);
-      if (field === 'person' || field === 'ytLink' || field === 'metaLink') {
-        updateDashboard();
-      }
-    }
-
-    // ==========================================
-    // 6. GOOGLE SHEETS CONNECTION & EXPORT
-    // ==========================================
-    function openSheetModal() {
-      document.getElementById('input-sheet-url').value = sheetSettings.sheetUrl || '';
-      document.getElementById('input-webapp-url').value = sheetSettings.webAppUrl || '';
-      const modal = document.getElementById('sheet-modal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-    }
-
-    function closeSheetModal() {
-      const modal = document.getElementById('sheet-modal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-    }
-
-    function saveSheetSettings() {
-      const sheetUrl = document.getElementById('input-sheet-url').value.trim();
-      const webAppUrl = document.getElementById('input-webapp-url').value.trim();
-
-      sheetSettings = { sheetUrl, webAppUrl };
+/* ---------- लोड / सेव (पुराने फंक्शन की जगह) ---------- */
+function loadState() {
+  try {
+    var saved = localStorage.getItem(STORAGE_KEY);
+    scheduleData = saved ? JSON.parse(saved) : createDefaultSchedule();
+    var savedSettings = localStorage.getItem(SETTINGS_KEY);
+    if (savedSettings) sheetSettings = JSON.parse(savedSettings);
+  } catch (e) {
+    console.error('Failed to load state:', e);
+    scheduleData = createDefaultSchedule();
+  }
+  // टीम का शेयर लिंक: ?sync=<Apps Script URL>&sheet=<Google Sheet URL>
+  try {
+    var params = new URLSearchParams(location.search);
+    var sync = params.get('sync');
+    if (sync && /^https:\/\/script\.google\.com\/.+\/exec$/.test(sync)) {
+      sheetSettings.webAppUrl = sync;
+      var sheet = params.get('sheet');
+      if (sheet && /^https:\/\/docs\.google\.com\//.test(sheet)) sheetSettings.sheetUrl = sheet;
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(sheetSettings));
-      applySheetSettingsToUI();
-      closeSheetModal();
-      showToast('Google Sheet सेटिंग्स सेव हो गईं!', 'success');
-
-      if (webAppUrl) {
-        pushToGoogleAppsScript();
-      }
+      history.replaceState(null, '', location.pathname);
+      joinedViaLink = true;
     }
+  } catch (e) { console.error(e); }
+}
 
-    function applySheetSettingsToUI() {
-      const openBtn = document.getElementById('open-sheet-btn');
-      const openBtnText = document.getElementById('open-sheet-btn-text');
-      const badge = document.getElementById('sync-badge');
-      const subtext = document.getElementById('sync-subtext');
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(scheduleData));
+    if (!hasCloud()) updateSyncUI('saved');
+  } catch (e) { console.error('Failed to save state:', e); }
+}
 
-      if (sheetSettings.sheetUrl) {
-        openBtn.href = sheetSettings.sheetUrl;
-        openBtnText.textContent = 'कनेक्टेड Google Sheet खोलें';
-      } else {
-        openBtn.href = 'https://sheets.new';
-        openBtnText.textContent = 'नई Google Sheet खोलें';
-      }
+/* ---------- शीट के साथ बात-चीत ---------- */
+async function callSheet(method, body) {
+  var url = sheetSettings.webAppUrl, res;
+  if (method === 'GET') {
+    res = await fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 't=' + Date.now());
+  } else {
+    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  }
+  var data = await res.json();
+  if (data.status !== 'success') throw new Error(data.message || 'Sheet error');
+  return data.rows || [];
+}
 
-      if (sheetSettings.webAppUrl) {
-        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700';
-        badge.textContent = '🟢 Google Sheet लाइव सिंक चालू';
-        subtext.textContent = 'हर बदलाव ऑटोमैटिक आपकी Google Sheet में सिंक हो रहा है।';
-      } else if (sheetSettings.sheetUrl) {
-        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700';
-        badge.textContent = '🔗 Google Sheet लिंक सेव है';
-        subtext.textContent = 'शीट लिंक जुड़ा हुआ है। 2-Way ऑटो सिंक के लिए Apps Script URL भी जोड़ सकते हैं।';
-      }
+function userIsEditingTable() {
+  var a = document.activeElement;
+  return !!(a && a.closest && a.closest('#schedule-table-body') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+}
+
+function applyRemoteRows(remoteRows) {
+  var base = createDefaultSchedule(), byId = {};
+  remoteRows.forEach(function (r) { byId[Number(r.id)] = r; });
+  base.forEach(function (row) {
+    var r = byId[row.id];
+    if (!r) return;
+    if (TEAM_MEMBERS.some(function (m) { return m.name === r.person; })) row.person = r.person;
+    row.title = r.title || '';
+    row.yt = !!r.yt;
+    row.meta = !!r.meta;
+    row.ytLink = r.ytLink || '';
+    row.metaLink = r.metaLink || '';
+    row.notes = r.notes || '';
+  });
+  scheduleData = base;
+  saveState();
+  updateDashboard();
+}
+
+function markSynced() {
+  updateSyncUI('saved');
+  if (!hasCloud()) return;
+  var t = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  document.getElementById('sync-subtext').textContent = 'हर बदलाव पूरी टीम को दिखेगा • आखिरी सिंक: ' + t;
+}
+
+async function pullFromSheet(opts) {
+  opts = opts || {};
+  if (!hasCloud() || fetchInFlight) return;
+  if (!opts.force && (document.hidden || pendingWrites > 0 || userIsEditingTable())) return;
+  fetchInFlight = true;
+  var seqAtStart = writeSeq;
+  updateSyncUI('syncing');
+  try {
+    var rows = await callSheet('GET');
+    if (rows.length === 0) {
+      // शीट खाली है: पहली बार मौजूदा डेटा से भर दें (भरी हुई शीट कभी ओवरराइट नहीं होती)
+      applyRemoteRows(await callSheet('POST', { action: 'seed', rows: scheduleData }));
+    } else if (seqAtStart === writeSeq && pendingWrites === 0 && !userIsEditingTable()) {
+      applyRemoteRows(rows);
     }
+    markSynced();
+    if (opts.manual) showToast('शीट से ताज़ा डेटा आ गया!', 'success');
+  } catch (err) {
+    console.error('Sheet pull failed:', err);
+    updateSyncUI('error');
+    if (opts.manual) showToast('शीट से जुड़ नहीं पाए। Web App URL और "Anyone" एक्सेस जाँचें।', 'error');
+  } finally {
+    fetchInFlight = false;
+  }
+}
 
-    function updateSyncUI(status) {
-      const iconBox = document.getElementById('sync-status-icon');
-      if (status === 'syncing') {
-        iconBox.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
-      } else if (status === 'error') {
-        iconBox.className = 'w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-lg shrink-0';
-        iconBox.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
-      } else {
-        iconBox.className = 'w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-lg shrink-0';
-        iconBox.innerHTML = '<i class="fa-solid fa-cloud-check"></i>';
-      }
+function queueWrite(payload) {
+  if (!hasCloud()) return;
+  writeSeq++;
+  pendingWrites++;
+  updateSyncUI('syncing');
+  writeChain = writeChain.then(async function () {
+    var rows = null;
+    try {
+      try { rows = await callSheet('POST', payload); }
+      catch (e) { rows = await callSheet('POST', payload); } // एक बार दोबारा कोशिश
+    } catch (err) {
+      console.error('Sheet write failed:', err);
+      updateSyncUI('error');
+      showToast('Google Sheet में सेव नहीं हो पाया। इंटरनेट देखकर दोबारा कोशिश करें।', 'error');
     }
-
-    async function pushToGoogleAppsScript() {
-      if (!sheetSettings.webAppUrl) return;
-      updateSyncUI('syncing');
-      try {
-        await fetch(sheetSettings.webAppUrl, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rows: scheduleData })
-        });
-        updateSyncUI('saved');
-      } catch (err) {
-        console.error('Google Sheet Sync Error:', err);
-        updateSyncUI('error');
-      }
+    pendingWrites--;
+    if (rows) {
+      if (pendingWrites === 0 && !userIsEditingTable()) applyRemoteRows(rows);
+      markSynced();
     }
+  });
+}
 
-    function syncWithGoogleSheet() {
-      if (sheetSettings.webAppUrl) {
-        pushToGoogleAppsScript();
-        showToast('Google Sheet के साथ डेटा सिंक कर दिया गया है!', 'success');
-      } else {
-        saveState(false);
-        showToast('लोकल डेटा सेव हो गया! लाइव Google Sheet सिंक के लिए "Google Sheet कनेक्ट करें" पर क्लिक करें।', 'info');
-      }
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = hasCloud() ? setInterval(function () { pullFromSheet(); }, 30000) : null;
+}
+
+/* ---------- हर बदलाव सिर्फ़ उसी पंक्ति को अपडेट करता है ---------- */
+function togglePlatform(id, platform) {
+  var row = scheduleData.find(function (r) { return r.id === id; });
+  if (!row) return;
+  row[platform] = !row[platform];
+  saveState();
+  var fields = {}; fields[platform] = row[platform];
+  queueWrite({ action: 'update', id: id, fields: fields });
+  updateDashboard();
+  var label = platform === 'yt' ? 'YouTube' : 'Meta (FB+IG)';
+  showToast(row.id + ' दिसंबर (' + row.person + '): ' + label + ' → ' + (row[platform] ? 'डल गया ✅' : 'बाकी ⏳'), row[platform] ? 'success' : 'info');
+}
+
+function updateRowField(id, field, value) {
+  var row = scheduleData.find(function (r) { return r.id === id; });
+  if (!row) return;
+  row[field] = value;
+  saveState();
+  var fields = {}; fields[field] = value;
+  queueWrite({ action: 'update', id: id, fields: fields });
+  if (field === 'person' || field === 'ytLink' || field === 'metaLink') updateDashboard();
+}
+
+/* ---------- सेटिंग्स / बटन ---------- */
+function saveSheetSettings() {
+  sheetSettings = {
+    sheetUrl: document.getElementById('input-sheet-url').value.trim(),
+    webAppUrl: document.getElementById('input-webapp-url').value.trim()
+  };
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(sheetSettings));
+  applySheetSettingsToUI();
+  closeSheetModal();
+  showToast('Google Sheet सेटिंग्स सेव हो गईं!', 'success');
+  startPolling();
+  if (hasCloud()) pullFromSheet({ force: true, manual: true });
+}
+
+function applySheetSettingsToUI() {
+  var openBtn = document.getElementById('open-sheet-btn');
+  var badge = document.getElementById('sync-badge');
+  document.getElementById('open-sheet-btn-text').textContent = sheetSettings.sheetUrl ? 'कनेक्टेड Google Sheet खोलें' : 'नई Google Sheet खोलें';
+  openBtn.href = sheetSettings.sheetUrl || 'https://sheets.new';
+  if (hasCloud()) {
+    badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700';
+    badge.textContent = '🟢 टीम सिंक चालू';
+  } else {
+    badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700';
+    badge.textContent = 'लोकल ऑटो-सेव चालू';
+  }
+}
+
+function pushToGoogleAppsScript() { pullFromSheet({ force: true }); }
+
+function syncWithGoogleSheet() {
+  if (hasCloud()) pullFromSheet({ force: true, manual: true });
+  else showToast('अभी सिर्फ़ इसी ब्राउज़र में सेव है। टीम सिंक के लिए "Google Sheet कनेक्ट करें" पर क्लिक करें।', 'info');
+}
+
+function resetAllDataConfirm() {
+  resetClickCount++;
+  if (resetClickCount === 1) {
+    showToast(hasCloud() ? '⚠️ इससे पूरी टीम का डेटा मिट जाएगा! पक्का हो तो दोबारा क्लिक करें।' : 'पुष्टि करने के लिए दोबारा क्लिक करें।', 'warning');
+    setTimeout(function () { resetClickCount = 0; }, 4000);
+    return;
+  }
+  resetClickCount = 0;
+  scheduleData = createDefaultSchedule();
+  saveState();
+  queueWrite({ action: 'reset', rows: scheduleData });
+  updateDashboard();
+  closeSheetModal();
+  showToast('सभी 30 दिनों का डेटा डिफ़ॉल्ट रूप में रीसेट हो गया है।', 'info');
+}
+
+function copyShareLink() {
+  var webAppUrl = document.getElementById('input-webapp-url').value.trim() || sheetSettings.webAppUrl;
+  var sheetUrl = document.getElementById('input-sheet-url').value.trim() || sheetSettings.sheetUrl;
+  if (!webAppUrl) { showToast('पहले Apps Script Web App URL डालें।', 'warning'); return; }
+  var link = location.origin + location.pathname + '?sync=' + encodeURIComponent(webAppUrl);
+  if (sheetUrl) link += '&sheet=' + encodeURIComponent(sheetUrl);
+  var ta = document.createElement('textarea');
+  ta.value = link;
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); showToast('शेयर लिंक कॉपी हो गया! इसे योगेश, दर्श और निखिल को भेजें।', 'success'); }
+  catch (e) { showToast('कॉपी नहीं हो पाया', 'error'); }
+  document.body.removeChild(ta);
+}
+
+/* ---------- मॉडल का टेक्स्ट नए तरीके के हिसाब से बदलें ---------- */
+function patchModal() {
+  var pre = document.getElementById('apps-script-code');
+  if (pre) pre.textContent = APPS_SCRIPT_CODE;
+  var lbl = Array.prototype.find.call(document.querySelectorAll('#sheet-modal label'), function (l) { return l.textContent.indexOf('2.') !== -1; });
+  if (lbl) {
+    lbl.textContent = '2. टीम सिंक के लिए Apps Script Web App URL (ज़रूरी):';
+    if (lbl.nextElementSibling) lbl.nextElementSibling.textContent = 'टीम सिंक';
+    var p = lbl.parentElement.nextElementSibling;
+    if (p) p.textContent = 'इसे जोड़ने के बाद सारा डेटा आपकी Google Sheet में रहेगा। कोई भी सदस्य कुछ बदलेगा तो पूरी टीम को दिखेगा।';
+  }
+  var det = document.querySelector('#sheet-modal details');
+  if (det) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm flex items-center gap-2 cursor-pointer';
+    btn.innerHTML = '<i class="fa-solid fa-link"></i> टीम के लिए शेयर लिंक कॉपी करें';
+    btn.onclick = copyShareLink;
+    det.before(btn);
+    var ol = det.querySelector('ol');
+    if (ol) {
+      var li = document.createElement('li');
+      li.textContent = 'सेव करने के बाद "टीम के लिए शेयर लिंक कॉपी करें" दबाकर लिंक टीम को भेजें। वे लिंक खोलते ही जुड़ जाएँगे।';
+      ol.appendChild(li);
     }
+  }
+  if (!hasCloud()) document.getElementById('sync-subtext').textContent = 'अभी डेटा सिर्फ़ इसी ब्राउज़र में है। टीम के साथ शेयर करने के लिए "Google Sheet कनेक्ट करें" दबाएँ।';
+}
 
-    function copyAppsScript() {
-      const codeEl = document.getElementById('apps-script-code');
-      const textArea = document.createElement('textarea');
-      textArea.value = codeEl.textContent;
-      document.body.appendChild(textArea);
-      textArea.select();
-      try {
-        document.execCommand('copy');
-        showToast('Apps Script कोड कॉपी हो गया!', 'success');
-      } catch (e) {
-        showToast('कोड कॉपी करने में त्रुटि हुई', 'error');
-      }
-      document.body.removeChild(textArea);
-    }
-
-    function exportToCSV() {
-      // UTF-8 BOM so Hindi characters open cleanly in Excel & Google Sheets
-      const BOM = '\uFEFF';
-      const headers = [
-        'क्र.', 'तारीख', 'वार', 'किसकी ड्यूटी', 'वीडियो का नाम / टाइटल',
-        'YouTube', 'Meta (FB+IG)', 'स्टेटस', 'YouTube लिंक', 'Meta लिंक', 'नोट्स'
-      ];
-
-      const csvRows = [headers.join(',')];
-
-      scheduleData.forEach(r => {
-        const status = getRowStatus(r);
-        const vals = [
-          r.id,
-          r.dateDisplay,
-          r.day,
-          r.person,
-          `"${(r.title || '').replace(/"/g, '""')}"`,
-          r.yt ? 'डल गया' : 'बाकी',
-          r.meta ? 'डल गया' : 'बाकी',
-          status,
-          `"${(r.ytLink || '').replace(/"/g, '""')}"`,
-          `"${(r.metaLink || '').replace(/"/g, '""')}"`,
-          `"${(r.notes || '').replace(/"/g, '""')}"`
-        ];
-        csvRows.push(vals.join(','));
-      });
-
-      const blob = new Blob([BOM + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', '1_Little_Story_Content_Tracker_Dec_2026.csv');
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      showToast('CSV फ़ाइल डाउनलोड हो गई! इसे सीधे Google Sheet में Import कर सकते हैं।', 'success');
-    }
-
-    let resetClickCount = 0;
-    function resetAllDataConfirm() {
-      resetClickCount++;
-      if (resetClickCount === 1) {
-        showToast('पुष्टि करने के लिए "डिफ़ॉल्ट डेटा रीसेट करें" पर दोबारा क्लिक करें।', 'warning');
-        setTimeout(() => { resetClickCount = 0; }, 4000);
-        return;
-      }
-      resetClickCount = 0;
-      scheduleData = createDefaultSchedule();
-      saveState(true);
-      updateDashboard();
-      closeSheetModal();
-      showToast('सभी 30 दिनों का डेटा डिफ़ॉल्ट रूप में रीसेट हो गया है।', 'info');
-    }
-
-    // ==========================================
-    // 7. INITIALIZE APP ON LOAD
-    // ==========================================
-    window.addEventListener('DOMContentLoaded', () => {
-      loadState();
-      applySheetSettingsToUI();
-      updateDashboard();
-    });
-  </script>
-</body>
-</html>
+window.addEventListener('DOMContentLoaded', function () {
+  patchModal();
+  if (hasCloud()) {
+    if (joinedViaLink) showToast('टीम की शीट से जुड़ गए! डेटा लोड हो रहा है…', 'success');
+    pullFromSheet({ force: true });
+    startPolling();
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) pullFromSheet(); });
+});
