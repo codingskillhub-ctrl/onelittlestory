@@ -181,3 +181,21 @@ window.addEventListener('DOMContentLoaded', function () {
   patchModal();
   document.addEventListener('visibilitychange', function () { if (!document.hidden) pullFromSheet(); });
 });
+
+/* "आज की ड्यूटी" और "कल तक होने थे" अब रोज़ असली तारीख़ से चलते हैं */
+var lastAutoDate = '';
+function setTodayDate() {
+  var picker = document.getElementById('current-date-picker');
+  if (!picker) return;
+  var d = new Date();
+  var iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  if (iso === lastAutoDate) return; // तारीख़ वही है: हाथ से बदली हुई तारीख़ को न छुएँ
+  lastAutoDate = iso;
+  picker.value = iso;
+  updateDashboard();
+}
+window.addEventListener('DOMContentLoaded', function () {
+  setTodayDate();
+  setInterval(setTodayDate, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTodayDate(); });
+});
